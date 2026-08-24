@@ -31,12 +31,10 @@ extern "C"
 #endif
 
 typedef struct {
-    uint8_t  buf[64];
-    uint32_t hash[8];
-    uint32_t bits[2];
-    uint32_t len;
-    uint32_t rfu__;
-    uint32_t W[64];
+    uint32_t state[8];
+    uint64_t bitlen;
+    uint32_t datalen;
+    uint8_t  data[64];
 } sha256_context;
 
 void sha256_init(sha256_context *ctx);

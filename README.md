@@ -1,11 +1,61 @@
-# SHA256
+# SHA-99
 
-This is an implementation of the SHA-256 secure hash algorithm defined in
-[FIPS 180-4](https://csrc.nist.gov/publications/detail/fips/180/4/final)
+**SHA-99** is a hardened, memory-hard password hashing tool built on a clean
+implementation of the SHA-256 secure hash algorithm defined in
+[FIPS 180-4](https://csrc.nist.gov/publications/detail/fips/180/4/final).
 
-It is not a byte-oriented implementation. Still, it may complement
+Copyright (c) 2026 **Mike Koci — EliseArt** — <https://elise-art.web.app>
+
+> Try it in your browser: open `web/index.html` or the hosted playground.
+
+The underlying SHA-256 core is not byte-oriented. It may complement
 a portable byte-oriented C version of AES-256 at
 [www.literatecode.com/aes256](http://www.literatecode.com/aes256)
+
+
+## SHA-99 hardened password hashing (v3)
+
+`sha99.c` / `sha99.h` build a password KDF on top of the SHA-256 core, using the ROMix construction shared with scrypt and Argon2:
+
+* **Memory-hardness** — a sequential fill plus data-dependent random-access
+  mixing over a `mem_kb`-sized buffer (power of two), so GPU/ASIC crackers
+  lose their edge.
+* **HMAC-SHA256 pepper** — a server-side secret kept outside the database;
+  hashes stay safe even if the DB alone leaks.
+* **Per-user salt** — random 16 bytes via `sha99_gen_salt()` (reads
+  `/dev/urandom`, fails closed).
+* **Self-describing storage strings** — `$sha99$v=3$i=<iterations>,m=<mem_kb>$<salt>$<digest>`
+  so parameters travel with the hash and costs can be raised over time
+  (`sha99_str_needs_upgrade()`).
+* **Regression vectors** — embedded known-answer tests (`make test99`),
+  including HMAC-SHA256 KATs and edge cases (empty password, long pepper,
+  minimum work).
+* **Quality tooling** — `make bench99` measures cost per login; `make fuzz99`
+  builds an ASan fuzz harness (libFuzzer, or a standalone ASan driver when
+  the fuzzer runtime is unavailable); `make verify99` runs CBMC.
+
+Properties: derivation state is entirely per-call local, so SHA-99 is
+thread-safe; the access pattern mirrors Argon2id's hybrid design — a
+data-independent sequential fill followed by data-dependent random mixing.
+
+Signup:
+```c
+uint8_t salt[SHA99_SALT_BYTES], digest[SHA99_SIZE_BYTES];
+char enc[SHA99_STR_MAX];
+sha99_gen_salt(salt, sizeof(salt));
+sha99_derive(pw, pw_len, salt, sizeof(salt),
+             SHA99_RECOMMENDED_ITERATIONS, SHA99_RECOMMENDED_MEM_KB,
+             pepper, pepper_len, digest);
+sha99_str_encode(enc, sizeof(enc), salt, sizeof(salt),
+                 SHA99_RECOMMENDED_ITERATIONS, SHA99_RECOMMENDED_MEM_KB,
+                 digest);
+/* store enc; keep pepper outside the database */
+```
+
+Login: `sha99_str_verify(pw, pw_len, pepper, pepper_len, stored) == 0`
+
+Note: this is a self-contained custom scheme. For systems that require a
+reviewed standard, prefer Argon2id via libsodium.
 
 
 ## Compile
@@ -49,3 +99,11 @@ for the latest version of CBMC.
 The original version is still available under the tag 
 [legacy](https://github.com/ilvn/SHA256/releases/tag/legacy) and provided
 only for reference. Therefore, it is no longer supported or recommended.
+
+## Credits
+
+* SHA-256 core based on the Literatecode implementation by Ilia Levin
+  (MIT license, see LICENSE).
+* SHA-99 v3 (ROMix memory-hardening, HMAC pepper, storage format,
+  tooling, web playground) by Mike Koci — EliseArt —
+  <https://elise-art.web.app>

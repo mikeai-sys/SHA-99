@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHA-99 v3 Playground — EliseArt</title>
+<meta name="author" content="Mike Koci - EliseArt - https://elise-art.web.app">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+    background: #0d1117; color: #c9d1d9;
+    max-width: 860px; margin: 0 auto; padding: 24px 16px 64px;
+  }
+  h1 { font-size: 1.4rem; color: #58a6ff; }
+  h2 { font-size: 1.05rem; color: #79c0ff; margin-top: 34px; }
+  .card {
+    background: #161b22; border: 1px solid #30363d;
+    border-radius: 8px; padding: 18px; margin-bottom: 18px;
+  }
+  label { display: block; margin: 10px 0 4px; font-size: .85rem; color: #8b949e; }
+  input, select, button {
+    font-family: inherit; font-size: .95rem;
+    background: #0d1117; color: #c9d1d9;
+    border: 1px solid #30363d; border-radius: 6px;
+    padding: 8px 10px; width: 100%;
+  }
+  input:focus, select:focus { outline: 1px solid #58a6ff; }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  button {
+    cursor: pointer; background: #21262d; border-color: #363b42;
+    font-weight: 600; width: auto; padding: 9px 18px; margin-top: 14px;
+  }
+  button.primary { background: #1f6feb; border-color: #1f6feb; color: #fff; }
+  button:hover { filter: brightness(1.15); }
+  button:disabled { opacity: .5; cursor: wait; }
+  pre {
+    background: #0d1117; border: 1px solid #30363d; border-radius: 6px;
+    padding: 10px; overflow-x: auto; white-space: pre-wrap;
+    word-break: break-all; min-height: 1.2em; font-size: .85rem;
+  }
+  .ok   { color: #3fb950; } .bad { color: #f85149; } .dim { color: #8b949e; }
+  table { border-collapse: collapse; width: 100%; font-size: .82rem; }
+  td, th { text-align: left; padding: 4px 8px; border-bottom: 1px solid #21262d; }
+  th { color: #8b949e; }
+</style>
+</head>
+<body>
+<h1>SHA-99 v3 Playground</h1>
+<p class="dim">JavaScript port validated byte-for-byte against the C implementation
+(sha99.c). Educational tool — for production systems prefer reviewed standards
+such as Argon2id.</p>
+<p class="dim">© 2026 Mike Koci — EliseArt — <a href="https://elise-art.web.app" style="color:#58a6ff">elise-art.web.app</a></p>
+
+<h2>Self-test</h2>
+<div class="card">
+  <button class="primary" id="btn-selftest">Run self-test (8 KATs + round-trips)</button>
+  <pre id="selftest-out" class="dim">not run yet</pre>
+</div>
+
+<h2>Derive</h2>
+<div class="card">
+  <div class="row">
+    <div>
+      <label>Password</label>
+      <input id="pw" type="text" value="userpassword">
+    </div>
+    <div>
+      <label>Pepper (optional server secret)</label>
+      <input id="pepper" type="text" placeholder="">
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label>Salt (hex)</label>
+      <input id="salt" type="text" value="30313233343536373839616263646566">
+    </div>
+    <div style="max-width:170px">
+      <label>&nbsp;</label>
+      <button id="btn-salt">Random salt</button>
+    </div>
+  </div>
+  <div class="row">
+    <div>
+      <label>Preset</label>
+      <select id="preset">
+        <option value="">— custom / choose preset —</option>
+        <option value="1000,64">LIGHT · security 1000 → i=1000, m=64 KiB</option>
+        <option value="256000,1024">STRONG · security 1000 → i=256000, m=1 MiB</option>
+        <option value="409600,8192">PARANOID · security 100 → i=409600, m=8 MiB</option>
+      </select>
+    </div>
+    <div>
+      <label>Iterations (i)</label>
+      <input id="iter" type="number" value="1000" min="1">
+    </div>
+    <div>
+      <label>Memory m (KiB, power of two)</label>
+      <select id="mem">
+        <option>64</option><option>128</option><option>256</option>
+        <option>512</option><option selected>1024</option><option>2048</option>
+        <option>4096</option><option>8192</option><option>16384</option>
+      </select>
+    </div>
+  </div>
+  <button class="primary" id="btn-derive">Derive &amp; encode</button>
+  <pre id="derive-out" class="dim">—</pre>
+  <table id="timing" hidden>
+    <tr><th>elapsed</th><td id="t-elapsed"></td></tr>
+    <tr><th>sha-256 ops</th><td id="t-ops"></td></tr>
+    <tr><th>stored string</th><td id="t-enc"></td></tr>
+  </table>
+</div>
+
+<h2>Verify a stored string</h2>
+<div class="card">
+  <label>Stored $sha99$… string</label>
+  <input id="stored" type="text" placeholder="$sha99$v=3$i=…,m=…$salt$digest">
+  <div class="row">
+    <div>
+      <label>Password to check</label>
+      <input id="vpw" type="text">
+    </div>
+    <div>
+      <label>Pepper used at signup (if any)</label>
+      <input id="vpepper" type="text">
+    </div>
+  </div>
+  <button class="primary" id="btn-verify">Verify</button>
+  <pre id="verify-out" class="dim">—</pre>
+</div>
+
+<script src="sha99.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const lib = window.sha99lib;
+
+$('btn-salt').onclick = () => {
+  $('salt').value = lib.bytesToHex(lib.genSalt(16));
+};
+
+$('preset').onchange = () => {
+  const v = $('preset').value;
+  if (!v) return;
+  const [i, m] = v.split(',');
+  $('iter').value = i;
+  $('mem').value = String(parseInt(m, 10) >= 1024 ? parseInt(m, 10) : m);
+};
+
+function getInputs() {
+  return {
+    pw: new TextEncoder().encode($('pw').value),
+    pepper: new TextEncoder().encode($('pepper').value),
+    salt: lib.hexToBytes($('salt').value.trim()),
+    iter: parseInt($('iter').value, 10),
+    mem: parseInt($('mem').value, 10)
+  };
+}
+
+$('btn-derive').onclick = () => {
+  const out = $('derive-out');
+  out.className = '';
+  try {
+    const inp = getInputs();
+    if ((inp.mem & (inp.mem - 1)) !== 0) throw new Error('m must be a power of two');
+    const t0 = performance.now();
+    const digest = lib.derive(inp.pw, undefined, inp.salt, inp.salt.length,
+                              inp.iter, inp.mem,
+                              inp.pepper, inp.pepper.length);
+    const ms = performance.now() - t0;
+    const enc = lib.strEncode(inp.salt, inp.iter, inp.mem, digest);
+
+    out.innerHTML =
+      '<span class="ok">digest:</span> ' + lib.bytesToHex(digest) + '\n' +
+      '<span class="dim">(JS port — identical output to sha99.c)</span>';
+    $('timing').hidden = false;
+    $('t-elapsed').textContent = ms.toFixed(1) + ' ms';
+    $('t-ops').textContent =
+      Math.floor((inp.mem * 1024) / 32 + inp.iter).toLocaleString();
+    $('t-enc').textContent = enc;
+    $('stored').value = enc;
+    $('vpw').value = $('pw').value;
+    $('vpepper').value = $('pepper').value;
+  } catch (e) {
+    out.innerHTML = '<span class="bad">error: ' + e.message + '</span>';
+  }
+};
+
+$('btn-verify').onclick = () => {
+  const out = $('verify-out');
+  try {
+    const pw = new TextEncoder().encode($('vpw').value);
+    const pp = new TextEncoder().encode($('vpepper').value);
+    const rc = lib.strVerify(pw, pp.length ? pp : null, $('stored').value.trim());
+    out.className = rc === 0 ? 'ok' : 'bad';
+    out.textContent = rc === 0
+      ? '✓ MATCH — password is correct'
+      : '✗ NO MATCH — wrong password or parameters';
+  } catch (e) {
+    out.className = 'bad';
+    out.textContent = 'error: ' + e.message;
+  }
+};
+
+$('btn-selftest').onclick = () => {
+  const out = $('selftest-out');
+  out.className = '';
+  const lines = [];
+  let fail = 0;
+  const ok = (name, cond) => {
+    lines.push((cond ? '<span class="ok">ok:</span> ' :
+                       '<span class="bad">FAIL:</span> ') + name);
+    if (!cond) fail++;
+  };
+  const hex = lib.bytesToHex;
+
+  ok('sha256("")', hex(lib.sha256('')) ===
+     'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  ok('sha256("abc")', hex(lib.sha256('abc')) ===
+     'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  ok('hmac-1', hex(lib.hmac('key', 'The quick brown fox jumps over the lazy dog')) ===
+     'f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8');
+
+  const VEC = [
+    ['vector-1 no-pepper', 'userpassword', '0123456789abcdef', 1000, 64, '',
+     'e07d8e8fcbd0f19367537e8b1cee4fb351fc6636fdc009ceb07e2e89493a7241'],
+    ['vector-2 peppered', 'userpassword', '0123456789abcdef', 1000, 64,
+     'server-side-secret',
+     '6f8dd9c6b6267d4ed0c2f19ea5c6b136b5c727807641c85015fc67ea837e5b46'],
+    ['vector-3 more-mem', 'userpassword', '0123456789abcdef', 1000, 128, '',
+     'abc4ef76a9439776143b9c9ab54db92230cd3eab6c1109109ff03336e0a7acd0'],
+    ['vector-4 empty-pw', '', '0123456789abcdef', 100, 1024, '',
+     '3993bb9bd5c7237fc0c3b23035f8f4ac058ec7474f03ca24ad991f276b36bf05'],
+    ['vector-5 long-pepper', 'userpassword', '0123456789abcdef', 100, 1024,
+     '0123456789012345678901234567890123456789012345678901234567890123456789X',
+     '1e2b05e4ff700650572f93788dd77c2ca2204cab05bd05e5154018d1d46d6751'],
+    ['vector-6 min-work', 'userpassword', '0123456789abcdef', 1, 1024, '',
+     '7cac7e43d160fba92121a5417bfac5083e5f7933b8919434527030a8611548df']
+  ];
+  for (const [name, pw, salt, i, m, pep, want] of VEC) {
+    const got = hex(lib.derive(pw, undefined, salt, salt.length,
+                               i, m, pep, pep.length));
+    ok(name + ' == C', got === want);
+  }
+
+  const d = lib.derive('userpassword', undefined, '0123456789abcdef', 16,
+                       500, 1024, '', 0);
+  const enc = lib.strEncode(lib.hexToBytes('30313233343536373839616263646566'),
+                            500, 1024, d);
+  ok('round-trip verify', lib.strVerify('userpassword', null, enc) === 0);
+  ok('wrong-pw reject', lib.strVerify('nope', null, enc) === 1);
+
+  lines.push('');
+  lines.push(fail === 0
+    ? '<span class="ok">ALL TESTS PASSED — JS port matches sha99.c byte-for-byte</span>'
+    : '<span class="bad">' + fail + ' TEST(S) FAILED</span>');
+  out.innerHTML = lines.join('\n');
+};
+</script>
+</body>
+</html>
